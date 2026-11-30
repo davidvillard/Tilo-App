@@ -97,15 +97,15 @@ export function monthSpending(data: Pick<Data, 'expenses'>, ym: string) {
   return { paid, pending, byCategory, list };
 }
 
-export type PlanView = Pick<MonthPlan, 'savings_goal' | 'budgets'> & { inheritedFrom: string | null };
+export type PlanView = Pick<MonthPlan, 'savings_goal' | 'budgets' | 'saved'> & { inheritedFrom: string | null };
 
 /** Plan del mes; si no existe se hereda el último mes anterior que tenga plan. */
 export function monthPlan(data: Pick<Data, 'plans'>, ym: string): PlanView {
   if (data.plans[ym]) return { ...data.plans[ym], inheritedFrom: null };
   const prev = Object.keys(data.plans).filter((k) => k < ym).sort().pop();
   return prev
-    ? { ...data.plans[prev], inheritedFrom: prev }
-    : { savings_goal: 0, budgets: {}, inheritedFrom: null };
+    ? { ...data.plans[prev], saved: 0, inheritedFrom: prev } // lo apartado es de cada mes, no se hereda
+    : { savings_goal: 0, budgets: {}, saved: 0, inheritedFrom: null };
 }
 
 /**
@@ -169,6 +169,7 @@ export const payDate = (job: Pick<Job, 'pay_day' | 'pay_ahead'>, ym: string) => 
 /**
  * Lo que hay ahora mismo: cobrado hasta hoy − pagado. Un sueldo cuenta como cobrado cuando ya pasó
  * su día de cobro (sin día fijado, desde que empieza el mes); los ingresos sueltos, cuando están cobrados.
+ * También se resta lo que ya habéis apartado para el ahorro.
  */
 export function monthNow(data: Data, ym: string, today: string) {
   const M = monthSummary(data, ym);
@@ -182,7 +183,8 @@ export function monthNow(data: Data, ym: string, today: string) {
     if (paid) received += amount; else toCome.push({ job: r.job, date, amount });
   }
   const spent = M.spending.paid;
-  return { received, spent, now: received - spent, toCome };
+  const saved = n(M.plan.saved);
+  return { received, spent, saved, now: received - spent - saved, toCome };
 }
 
 /**

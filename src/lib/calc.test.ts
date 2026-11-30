@@ -178,3 +178,12 @@ test('Ahora: la nómina que llega el mes anterior ya cuenta para el mes siguient
   expect(dec.toCome.map((x) => [x.job.id, x.date])).toEqual([['b', '2026-12-04'], ['c', null]]);
   expect(monthNow(d, '2026-11', '2026-11-20').toCome.map((x) => x.job.id)).toEqual([]); // el 20 de noviembre ya llegaron las dos nóminas
 });
+
+test('Ahora: lo apartado para el ahorro se resta, y no se hereda al mes siguiente', () => {
+  const d = prepareData(data({
+    jobs: [job({ id: 'a', type: 'fixed', monthly_net: 1000, payments: 12 })],
+    plans: { '2026-11': { month: '2026-11-01', savings_goal: 640, budgets: {}, saved: 520 } },
+  }));
+  expect(monthNow(d, '2026-11', '2026-11-20').now).toBe(480);
+  expect(monthNow(d, '2026-12', '2026-12-02').saved).toBe(0);
+});

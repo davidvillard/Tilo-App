@@ -88,6 +88,8 @@ export interface MonthPlan {
   /** primer día del mes, YYYY-MM-01 */
   month: string;
   savings_goal: number;
+  /** cuánto del objetivo ya se ha apartado este mes */
+  saved?: number;
   budgets: Record<string, number>;
   household_id?: ID;
 }

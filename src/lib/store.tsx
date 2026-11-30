@@ -218,9 +218,9 @@ function makeActions(ctx: AppContext) {
     removeMember: (p: Person) => run(() => backend.removeMember(p.user_id!), `${p.name} ya no está en el hogar`),
     setAdmin: (p: Person, admin: boolean) =>
       run(() => backend.setAdmin(p.user_id!, admin), admin ? `${p.name} ahora es administrador` : `${p.name} ya no es administrador`),
-    savePlan: (patch: { savings_goal?: number; budgets?: Record<string, number> }, base: { savings_goal: number; budgets: Record<string, number> }, msg: string) =>
+    savePlan: (patch: { savings_goal?: number; budgets?: Record<string, number>; saved?: number }, base: { savings_goal: number; budgets: Record<string, number>; saved?: number }, msg: string) =>
       run(() => backend.upsert('month_plans', {
-        month: `${ctx.ym}-01`, savings_goal: Number(base.savings_goal || 0), budgets: { ...(base.budgets || {}) }, ...patch,
+        month: `${ctx.ym}-01`, savings_goal: Number(base.savings_goal || 0), budgets: { ...(base.budgets || {}) }, saved: Number(base.saved || 0), ...patch,
       }), msg),
   };
 }

@@ -86,8 +86,8 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
                 <span className={cn('text-2xl font-bold tracking-tight', N.now < 0 ? 'text-over' : 'text-foreground')}>{money0(N.now)}</span>
               </div>
               <p className="text-sm text-muted-foreground">
-                {receivedLabel} <b className="text-foreground">{money0(N.received)}</b> menos pagado <b className="text-foreground">{money0(N.spent)}</b>.
-                {when === 'now' && 'Sirve para comprobar que cuadra con el banco.'}
+                {receivedLabel} <b className="text-foreground">{money0(N.received)}</b> menos pagado <b className="text-foreground">{money0(N.spent)}</b>{N.saved > 0 && <> menos apartado para ahorrar <b className="text-foreground">{money0(N.saved)}</b></>}.
+                {when === 'now' && ' Sirve para comprobar que cuadra con el banco.'}
               </p>
               {N.toCome.length > 0 && (
                 <ul className="space-y-1 border-t pt-3 text-sm">
@@ -270,6 +270,13 @@ function Goal() {
   const { data, ym, actions } = useApp();
   const M = monthSummary(data, ym);
   const [value, setValue] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const apart = n(M.plan.saved);
+  const saveApart = async () => {
+    const v = toNumber(saved ?? '');
+    if (v < 0) return;
+    if (await actions.savePlan({ saved: v }, M.plan, v ? `Apartado ${money0(v)} este mes` : 'Apartado a 0')) setSaved(null);
+  };
   const progress = M.goal > 0 ? Math.max(0, Math.min(100, (M.left / M.goal) * 100)) : 0;
   const save = async () => {
     if (await actions.savePlan({ savings_goal: toNumber(value) }, M.plan, 'Objetivo guardado')) setValue(null);
@@ -294,6 +301,20 @@ function Goal() {
             <span className={cn('font-semibold', M.left >= M.goal ? 'text-income' : 'text-planned')}>{Math.round(progress)} %</span>
           </div>
           <Progress value={progress} className="h-2.5 [&>*]:bg-income" />
+          {saved != null ? (
+            <form className="flex gap-2 pt-2" onSubmit={(e) => { e.preventDefault(); saveApart(); }}>
+              <Input autoFocus className="h-10" inputMode="decimal" placeholder="Total apartado este mes" value={saved} onChange={(e) => setSaved(e.target.value)} aria-label="Total apartado este mes" />
+              <Button type="button" variant="ghost" onClick={() => setSaved(null)}>Cancelar</Button>
+              <Button type="submit" variant="save">Guardar</Button>
+            </form>
+          ) : (
+            <div className="flex items-center justify-between gap-3 border-t pt-2 text-sm">
+              <span className={cn(apart >= M.goal ? 'text-income' : 'text-muted-foreground')}>
+                {apart >= M.goal ? <><Check className="inline size-4" /> Apartado {money0(apart)}</> : <>Apartado {money0(apart)} · faltan {money0(M.goal - apart)}</>}
+              </span>
+              <Button variant="outline" size="sm" onClick={() => setSaved(decimal(apart || M.goal))}><PiggyBank /> Apartar</Button>
+            </div>
+          )}
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">Elige cuánto queréis ahorrar en {monthName(ym)} y verás si vais bien.</p>
