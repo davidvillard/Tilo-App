@@ -156,6 +156,33 @@ export function monthSummary(data: Data, ym: string) {
 }
 export type MonthSummary = ReturnType<typeof monthSummary>;
 
+/** Día de cobro efectivo de un trabajo en un mes (si cobra el 31 y el mes tiene 30, el 30). */
+export const payDate = (job: Pick<Job, 'pay_day'>, ym: string) => {
+  if (!job.pay_day) return null;
+  const days = daysInMonth(ym);
+  return days[Math.min(job.pay_day, days.length) - 1];
+};
+
+/**
+ * Lo que hay ahora mismo: cobrado hasta hoy − pagado. Un sueldo cuenta como cobrado cuando ya pasó
+ * su día de cobro (sin día fijado, se da por cobrado); los ingresos sueltos, cuando están cobrados.
+ * En meses pasados todo está cobrado; en meses futuros, nada.
+ */
+export function monthNow(data: Data, ym: string, today: string) {
+  const M = monthSummary(data, ym);
+  const current = today.slice(0, 7);
+  const toCome: { job: Job; date: string | null; amount: number }[] = [];
+  let received = M.income.extra.paid;
+  for (const r of M.income.rows) {
+    const amount = r.amount + r.estimate;
+    const date = payDate(r.job, ym);
+    const paid = ym < current || (ym === current && (date == null || date <= today));
+    if (paid) received += amount; else toCome.push({ job: r.job, date, amount });
+  }
+  const spent = M.spending.paid;
+  return { received, spent, now: received - spent, toCome };
+}
+
 /**
  * Meses que le faltan por apuntar a cada gasto fijo, hasta upToYm incluido.
  * El día se ajusta al último del mes si el mes es más corto.

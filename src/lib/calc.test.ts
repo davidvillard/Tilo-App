@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   christmasSeason, monthHasData, monthIncome, monthPlan, monthSummary, monthsWithData,
-  monthSpending, plannedVsPaid, prepareData, recurringDue, splitGiftIdeas, toNumber, weekStart,
+  monthNow, monthSpending, plannedVsPaid, prepareData, recurringDue, splitGiftIdeas, toNumber, weekStart,
 } from './calc';
 import type { Data, Expense, Job } from './types';
 
@@ -137,4 +137,30 @@ test('Previsión del mes: resta el ahorro y, por categoría, lo mayor entre pres
   expect(m.reserved).toBe(60 + 400);
   expect(m.forecast).toBe(2060 - 300 - 780);
   expect(m.left).toBe(2060 - 290 - 30);
+});
+
+test('Ahora: solo cuentan los sueldos cuyo día de cobro ya pasó y los ingresos cobrados, menos lo pagado', () => {
+  const d = prepareData(data({
+    jobs: [
+      job({ id: 'a', type: 'fixed', monthly_net: 2000, payments: 12, pay_day: 3 }),
+      job({ id: 'b', type: 'fixed', monthly_net: 1000, payments: 12, pay_day: 10 }),
+      job({ id: 'c', type: 'fixed', monthly_net: 500, payments: 12 }), // sin día: se da por cobrado
+    ],
+    expenses: [
+      expense({ status: 'real', amount: 300 }),
+      expense({ status: 'planned', planned: 100 }),
+      expense({ kind: 'income', category: 'reembolso', status: 'real', amount: 10 }),
+      expense({ kind: 'income', category: 'extra', status: 'planned', planned: 60 }),
+    ],
+  }));
+  const early = monthNow(d, '2026-11', '2026-11-02');
+  expect(early.received).toBe(510);
+  expect(early.toCome.map((x) => x.job.id)).toEqual(['a', 'b']);
+  expect(early.now).toBe(210);
+  const mid = monthNow(d, '2026-11', '2026-11-05');
+  expect(mid.received).toBe(2510);
+  expect(mid.now).toBe(2210);
+  expect(monthNow(d, '2026-11', '2026-12-01').received).toBe(3510); // mes pasado: todo cobrado
+  // Lo que quedará no cambia con el día de cobro.
+  expect(monthSummary(d, '2026-11').income.total).toBe(3570);
 });

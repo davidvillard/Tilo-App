@@ -113,7 +113,7 @@ function PersonCard({ person: p }: { person: Person }) {
       {!mine && member && isAdmin && <p className="-mt-1 flex items-center gap-1 text-sm text-muted-foreground"><Lock className="size-3.5" /> Su perfil y su trabajo solo puede editarlos {p.name}.</p>}
 
       {jobs.length ? jobs.map((j) => (editable
-        ? <JobForm key={`${j.id}-${j.name}-${j.type}-${j.monthly_net}-${j.payments}-${j.hourly_rate}-${j.usual_hours}`} job={j} />
+        ? <JobForm key={`${j.id}-${j.name}-${j.type}-${j.monthly_net}-${j.payments}-${j.hourly_rate}-${j.usual_hours}-${j.pay_day}`} job={j} />
         : <JobSummary key={j.id} job={j} />))
         : <p className="text-sm text-muted-foreground">Sin trabajos todavía.</p>}
 
@@ -138,6 +138,7 @@ function JobSummary({ job: j }: { job: Job }) {
           {j.type === 'fixed'
             ? `Sueldo fijo · ${money(n(j.monthly_net))} netos por paga · ${n(j.payments) === 14 ? 14 : 12} pagas · ${hours}`
             : `Por horas · ${money(n(j.hourly_rate))}/h · ${hours} · unos ${money0(monthlyApprox(j.hourly_rate, j.usual_hours))} al mes`}
+          {j.pay_day ? ` · cobra el día ${j.pay_day}` : ''}
         </p>
       </div>
     </Card>
@@ -150,7 +151,7 @@ function JobForm({ job }: { job: Job }) {
   const confirm = useConfirm();
   const [f, setF] = useState({
     name: job.name, type: job.type, monthly_net: decimal(n(job.monthly_net)), payments: String(n(job.payments) === 14 ? 14 : 12),
-    hourly_rate: decimal(n(job.hourly_rate)), usual_hours: decimal(n(job.usual_hours)),
+    hourly_rate: decimal(n(job.hourly_rate)), usual_hours: decimal(n(job.usual_hours)), pay_day: job.pay_day ? String(job.pay_day) : '',
   });
   const [dirty, setDirty] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setF({ ...f, [k]: e.target.value }); setDirty(true); };
@@ -160,8 +161,10 @@ function JobForm({ job }: { job: Job }) {
     e.preventDefault();
     if (!f.name.trim()) return toast.error('Ponle un nombre al trabajo.');
     const num = (v: string) => Math.max(0, toNumber(v));
+    const day = Math.round(toNumber(f.pay_day));
+    if (f.pay_day.trim() && !(day >= 1 && day <= 31)) return toast.error('El día de cobro tiene que ser un número del 1 al 31.');
     const next: Job = {
-      ...job, name: f.name.trim(), type: f.type, usual_hours: num(f.usual_hours),
+      ...job, name: f.name.trim(), type: f.type, usual_hours: num(f.usual_hours), pay_day: f.pay_day.trim() ? day : null,
       monthly_net: fixed ? num(f.monthly_net) : null, payments: fixed ? Number(f.payments) : null, hourly_rate: fixed ? null : num(f.hourly_rate),
     };
     if (await run(() => backend.upsert('jobs', { ...next }), 'Trabajo guardado')) setDirty(false);
@@ -176,7 +179,7 @@ function JobForm({ job }: { job: Job }) {
 
   return (
     <Card className="bg-muted/50">
-      <form onSubmit={save} className="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1.5fr)_repeat(4,minmax(0,1fr))]">
+      <form onSubmit={save} className="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1.5fr)_repeat(5,minmax(0,1fr))]">
         <Field label="Trabajo" className="col-span-2 md:col-span-1"><Input className="h-10 bg-background" value={f.name} onChange={set('name')} /></Field>
         <Field label="Tipo">
           <NativeSelect value={f.type} onChange={set('type')}>
@@ -194,6 +197,7 @@ function JobForm({ job }: { job: Job }) {
               </NativeSelect>
             </Field>
             <Field label="Horas a la semana"><Input className="h-10 bg-background text-right" inputMode="decimal" value={f.usual_hours} onChange={set('usual_hours')} /></Field>
+            <PayDayField value={f.pay_day} onChange={set('pay_day')} />
           </>
         ) : (
           <>
@@ -203,13 +207,23 @@ function JobForm({ job }: { job: Job }) {
               Al mes, aprox.
               <span className="flex h-10 items-center font-semibold text-foreground">{money(monthlyApprox(toNumber(f.hourly_rate), toNumber(f.usual_hours)))}</span>
             </div>
+            <PayDayField value={f.pay_day} onChange={set('pay_day')} />
           </>
         )}
-        <div className="col-span-2 flex justify-end gap-2 md:col-span-5">
+        <div className="col-span-2 flex justify-end gap-2 md:col-span-6">
           <Button type="button" variant="delete" onClick={remove}><Trash2 /> Eliminar</Button>
           <Button type="submit" variant="save" disabled={!dirty}><Check /> Guardar</Button>
         </div>
       </form>
     </Card>
+  );
+}
+
+/** Día del mes en que se cobra; vacío = sin fijar (se da por cobrado). */
+function PayDayField({ value, onChange }: { value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) {
+  return (
+    <Field label="Día de cobro">
+      <Input className="h-10 bg-background text-right" inputMode="numeric" placeholder="1–31" value={value} onChange={onChange} />
+    </Field>
   );
 }

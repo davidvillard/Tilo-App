@@ -32,6 +32,8 @@ export interface Job {
   /** por horas: €/h */
   hourly_rate: number | null;
   usual_hours: number;
+  /** día del mes en que se cobra (1–31); null = sin fijar, se da por cobrado */
+  pay_day?: number | null;
   household_id?: ID;
   created_at?: string;
 }

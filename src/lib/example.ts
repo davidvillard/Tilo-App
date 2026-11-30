@@ -13,7 +13,7 @@ export function exampleData(): Data {
     { id: 'p-sara', name: 'Sara', user_id: 'demo' },
   ];
   const jobs: Data['jobs'] = [
-    { id: 'j-dev', person_id: 'p-alex', name: 'Programador', type: 'fixed', monthly_net: 2150, payments: 14, hourly_rate: null, usual_hours: 40 },
+    { id: 'j-dev', person_id: 'p-alex', name: 'Programador', type: 'fixed', monthly_net: 2150, payments: 14, hourly_rate: null, usual_hours: 40, pay_day: 28 },
     { id: 'j-bar', person_id: 'p-sara', name: 'Camarera', type: 'hourly', monthly_net: null, payments: null, hourly_rate: 9.8, usual_hours: 32 },
     { id: 'j-eng', person_id: 'p-sara', name: 'Clases de inglés', type: 'hourly', monthly_net: null, payments: null, hourly_rate: 15, usual_hours: 3 },
   ];

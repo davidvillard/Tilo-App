@@ -9,16 +9,18 @@ import { Progress } from '@/components/ui/progress';
 import { Card, CardTitle, CategoryIcon, MonthSwitcher, PageHeader, Tag } from '@/components/bits';
 import { ExpenseAmount } from '@/components/expenses';
 import type { Route } from '@/components/AppShell';
-import { expenseValue, monthSummary, n, toNumber } from '@/lib/calc';
+import { expenseValue, monthNow, monthSummary, n, toNumber } from '@/lib/calc';
 import { CATEGORIES, category, categoryName } from '@/lib/categories';
 import { cap, dayShort, decimal, money, money0, monthLong, monthName } from '@/lib/format';
 import { useApp } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 export function Inicio({ go }: { go: (r: Route) => void }) {
-  const { data, ym, today, me, openSheet } = useApp();
+  const { data, ym, today, me, openSheet, personName } = useApp();
   const M = monthSummary(data, ym);
   const { income, spending, goal, reserved, forecast } = M;
+  const N = monthNow(data, ym, today);
+  const isCurrent = ym === today.slice(0, 7);
   const plural = data.people.length > 1;
   const isPast = ym < today.slice(0, 7);
   const verb = isPast ? (plural ? 'os quedaron' : 'te quedaron') : plural ? 'os quedarán' : 'te quedarán';
@@ -73,6 +75,36 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
               {forecast < 0 && <Legend color="var(--over)">Falta</Legend>}
             </div>
           </Card>
+
+          {isCurrent && (
+            <Card className="space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="text-base font-semibold">Ahora mismo {plural ? 'tenéis' : 'tienes'}</h2>
+                <span className={cn('text-2xl font-bold tracking-tight', N.now < 0 ? 'text-over' : 'text-foreground')}>{money0(N.now)}</span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Cobrado hasta hoy <b className="text-foreground">{money0(N.received)}</b> menos pagado <b className="text-foreground">{money0(N.spent)}</b>.
+                Sirve para comprobar que cuadra con el banco.
+              </p>
+              {N.toCome.length > 0 && (
+                <ul className="space-y-1 border-t pt-3 text-sm">
+                  {N.toCome.map((x) => (
+                    <li key={x.job.id} className="flex justify-between gap-3">
+                      <span className="min-w-0 truncate text-muted-foreground">
+                        Falta cobrar: {personName(x.job.person_id)} · {x.job.name}{x.date ? ` · el ${dayShort(x.date)}` : ''}
+                      </span>
+                      <span className="font-semibold whitespace-nowrap text-income">+{money0(x.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {data.jobs.some((j) => !j.pay_day) && (
+                <p className="text-xs text-muted-foreground">
+                  Los trabajos sin día de cobro se dan por cobrados. <button className="font-semibold text-ring underline-offset-4 hover:underline" onClick={() => go('hogar')}>Ponlo en Hogar</button>.
+                </p>
+              )}
+            </Card>
+          )}
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <Categories />
