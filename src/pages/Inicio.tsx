@@ -20,8 +20,10 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
   const M = monthSummary(data, ym);
   const { income, spending, goal, reserved, forecast } = M;
   const N = monthNow(data, ym, today);
-  const isCurrent = ym === today.slice(0, 7);
   const plural = data.people.length > 1;
+  const when = ym < today.slice(0, 7) ? 'past' : ym > today.slice(0, 7) ? 'future' : 'now';
+  const nowTitle = { past: `Al cerrar el mes ${plural ? 'os quedó' : 'te quedó'}`, now: `Ahora mismo ${plural ? 'tenéis' : 'tienes'}`, future: `De este mes, por ahora ${plural ? 'tenéis' : 'tienes'}` }[when];
+  const receivedLabel = { past: 'Cobrado en el mes', now: 'Cobrado hasta hoy', future: 'Cobrado por adelantado' }[when];
   const isPast = ym < today.slice(0, 7);
   const verb = isPast ? (plural ? 'os quedaron' : 'te quedaron') : plural ? 'os quedarán' : 'te quedarán';
   const started = data.jobs.length > 0 || data.expenses.length > 0;
@@ -76,15 +78,16 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
             </div>
           </Card>
 
-          {isCurrent && (
+          {(
+
             <Card className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="text-base font-semibold">Ahora mismo {plural ? 'tenéis' : 'tienes'}</h2>
+                <h2 className="text-base font-semibold">{nowTitle}</h2>
                 <span className={cn('text-2xl font-bold tracking-tight', N.now < 0 ? 'text-over' : 'text-foreground')}>{money0(N.now)}</span>
               </div>
               <p className="text-sm text-muted-foreground">
-                Cobrado hasta hoy <b className="text-foreground">{money0(N.received)}</b> menos pagado <b className="text-foreground">{money0(N.spent)}</b>.
-                Sirve para comprobar que cuadra con el banco.
+                {receivedLabel} <b className="text-foreground">{money0(N.received)}</b> menos pagado <b className="text-foreground">{money0(N.spent)}</b>.
+                {when === 'now' && 'Sirve para comprobar que cuadra con el banco.'}
               </p>
               {N.toCome.length > 0 && (
                 <ul className="space-y-1 border-t pt-3 text-sm">
