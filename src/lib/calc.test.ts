@@ -164,3 +164,17 @@ test('Ahora: solo cuentan los sueldos cuyo día de cobro ya pasó y los ingresos
   // Lo que quedará no cambia con el día de cobro.
   expect(monthSummary(d, '2026-11').income.total).toBe(3570);
 });
+
+test('Ahora: la nómina que llega el mes anterior ya cuenta para el mes siguiente', () => {
+  const d = prepareData(data({
+    jobs: [
+      job({ id: 'a', type: 'fixed', monthly_net: 1300, payments: 12, pay_day: 27, pay_ahead: true }),
+      job({ id: 'b', type: 'fixed', monthly_net: 600, payments: 12, pay_day: 4 }),
+      job({ id: 'c', type: 'fixed', monthly_net: 100, payments: 12 }),
+    ],
+  }));
+  const dec = monthNow(d, '2026-12', '2026-11-30');
+  expect(dec.received).toBe(1300);
+  expect(dec.toCome.map((x) => [x.job.id, x.date])).toEqual([['b', '2026-12-04'], ['c', null]]);
+  expect(monthNow(d, '2026-11', '2026-11-20').toCome.map((x) => x.job.id)).toEqual([]); // el 20 de noviembre ya llegaron las dos nóminas
+});

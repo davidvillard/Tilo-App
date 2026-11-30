@@ -113,7 +113,7 @@ function PersonCard({ person: p }: { person: Person }) {
       {!mine && member && isAdmin && <p className="-mt-1 flex items-center gap-1 text-sm text-muted-foreground"><Lock className="size-3.5" /> Su perfil y su trabajo solo puede editarlos {p.name}.</p>}
 
       {jobs.length ? jobs.map((j) => (editable
-        ? <JobForm key={`${j.id}-${j.name}-${j.type}-${j.monthly_net}-${j.payments}-${j.hourly_rate}-${j.usual_hours}-${j.pay_day}`} job={j} />
+        ? <JobForm key={`${j.id}-${j.name}-${j.type}-${j.monthly_net}-${j.payments}-${j.hourly_rate}-${j.usual_hours}-${j.pay_day}-${j.pay_ahead}`} job={j} />
         : <JobSummary key={j.id} job={j} />))
         : <p className="text-sm text-muted-foreground">Sin trabajos todavía.</p>}
 
@@ -138,7 +138,7 @@ function JobSummary({ job: j }: { job: Job }) {
           {j.type === 'fixed'
             ? `Sueldo fijo · ${money(n(j.monthly_net))} netos por paga · ${n(j.payments) === 14 ? 14 : 12} pagas · ${hours}`
             : `Por horas · ${money(n(j.hourly_rate))}/h · ${hours} · unos ${money0(monthlyApprox(j.hourly_rate, j.usual_hours))} al mes`}
-          {j.pay_day ? ` · cobra el día ${j.pay_day}` : ''}
+          {j.pay_day ? ` · cobra el día ${j.pay_day}${j.pay_ahead ? ' del mes anterior' : ''}` : ''}
         </p>
       </div>
     </Card>
@@ -151,11 +151,12 @@ function JobForm({ job }: { job: Job }) {
   const confirm = useConfirm();
   const [f, setF] = useState({
     name: job.name, type: job.type, monthly_net: decimal(n(job.monthly_net)), payments: String(n(job.payments) === 14 ? 14 : 12),
-    hourly_rate: decimal(n(job.hourly_rate)), usual_hours: decimal(n(job.usual_hours)), pay_day: job.pay_day ? String(job.pay_day) : '',
+    hourly_rate: decimal(n(job.hourly_rate)), usual_hours: decimal(n(job.usual_hours)), pay_day: job.pay_day ? String(job.pay_day) : '', pay_ahead: Boolean(job.pay_ahead),
   });
   const [dirty, setDirty] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setF({ ...f, [k]: e.target.value }); setDirty(true); };
   const fixed = f.type === 'fixed';
+  const setAhead = (v: boolean) => { setF({ ...f, pay_ahead: v }); setDirty(true); };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,7 +165,7 @@ function JobForm({ job }: { job: Job }) {
     const day = Math.round(toNumber(f.pay_day));
     if (f.pay_day.trim() && !(day >= 1 && day <= 31)) return toast.error('El día de cobro tiene que ser un número del 1 al 31.');
     const next: Job = {
-      ...job, name: f.name.trim(), type: f.type, usual_hours: num(f.usual_hours), pay_day: f.pay_day.trim() ? day : null,
+      ...job, name: f.name.trim(), type: f.type, usual_hours: num(f.usual_hours), pay_day: f.pay_day.trim() ? day : null, pay_ahead: f.pay_day.trim() ? f.pay_ahead : false,
       monthly_net: fixed ? num(f.monthly_net) : null, payments: fixed ? Number(f.payments) : null, hourly_rate: fixed ? null : num(f.hourly_rate),
     };
     if (await run(() => backend.upsert('jobs', { ...next }), 'Trabajo guardado')) setDirty(false);
@@ -197,7 +198,7 @@ function JobForm({ job }: { job: Job }) {
               </NativeSelect>
             </Field>
             <Field label="Horas a la semana"><Input className="h-10 bg-background text-right" inputMode="decimal" value={f.usual_hours} onChange={set('usual_hours')} /></Field>
-            <PayDayField value={f.pay_day} onChange={set('pay_day')} />
+            <PayDayField value={f.pay_day} onChange={set('pay_day')} ahead={f.pay_ahead} onAhead={setAhead} />
           </>
         ) : (
           <>
@@ -207,7 +208,7 @@ function JobForm({ job }: { job: Job }) {
               Al mes, aprox.
               <span className="flex h-10 items-center font-semibold text-foreground">{money(monthlyApprox(toNumber(f.hourly_rate), toNumber(f.usual_hours)))}</span>
             </div>
-            <PayDayField value={f.pay_day} onChange={set('pay_day')} />
+            <PayDayField value={f.pay_day} onChange={set('pay_day')} ahead={f.pay_ahead} onAhead={setAhead} />
           </>
         )}
         <div className="col-span-2 flex justify-end gap-2 md:col-span-6">
@@ -220,10 +221,16 @@ function JobForm({ job }: { job: Job }) {
 }
 
 /** Día del mes en que se cobra; vacío = sin fijar (se da por cobrado). */
-function PayDayField({ value, onChange }: { value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) {
+function PayDayField({ value, onChange, ahead, onAhead }: {
+  value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; ahead: boolean; onAhead: (v: boolean) => void;
+}) {
   return (
     <Field label="Día de cobro">
       <Input className="h-10 bg-background text-right" inputMode="numeric" placeholder="1–31" value={value} onChange={onChange} />
+      <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+        <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={ahead} disabled={!value.trim()} onChange={(e) => onAhead(e.target.checked)} />
+        Del mes anterior (p. ej. el 27)
+      </label>
     </Field>
   );
 }

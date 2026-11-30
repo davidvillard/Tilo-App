@@ -34,6 +34,8 @@ export interface Job {
   usual_hours: number;
   /** día del mes en que se cobra (1–31); null = sin fijar, se da por cobrado */
   pay_day?: number | null;
+  /** la nómina de cada mes llega el día de cobro del mes anterior (p. ej. el 27) */
+  pay_ahead?: boolean;
   household_id?: ID;
   created_at?: string;
 }

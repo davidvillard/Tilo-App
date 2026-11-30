@@ -103,7 +103,7 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
               )}
               {data.jobs.some((j) => !j.pay_day) && (
                 <p className="text-xs text-muted-foreground">
-                  Los trabajos sin día de cobro se dan por cobrados. <button className="font-semibold text-ring underline-offset-4 hover:underline" onClick={() => go('hogar')}>Ponlo en Hogar</button>.
+                  Los trabajos sin día de cobro cuentan como cobrados desde el día 1. <button className="font-semibold text-ring underline-offset-4 hover:underline" onClick={() => go('hogar')}>Ponlo en Hogar</button>.
                 </p>
               )}
             </Card>
