@@ -137,11 +137,13 @@ export function DataProvider({ session, household, children }: { session: Sessio
   const value = useMemo<AppContext | null>(() => {
     if (!data) return null;
     const me = data.people.find((p) => p.user_id === session.user.id);
+    const isAdmin = data.members.some((m) => m.user_id === session.user.id && m.is_admin);
     const ctx: AppContext = {
       session, household, data, today, me, ym, setYm, sheet,
-      canEdit: (p) => Boolean(p) && (!p!.user_id || p!.user_id === session.user.id),
+      // Lo tuyo, los perfiles sin cuenta y, si eres admin, los de todo el hogar (igual que can_edit_person).
+      canEdit: (p) => Boolean(p) && (!p!.user_id || p!.user_id === session.user.id || isAdmin),
       personName: (id) => (id ? data.people.find((p) => p.id === id)?.name ?? '—' : 'Común'),
-      isAdmin: data.members.some((m) => m.user_id === session.user.id && m.is_admin),
+      isAdmin,
       memberOf: (p) => (p.user_id ? data.members.find((m) => m.user_id === p.user_id) : undefined),
       openSheet: setSheet,
       closeSheet: () => setSheet(null),
