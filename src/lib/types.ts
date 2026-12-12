@@ -143,6 +143,20 @@ export interface Task {
   created_at?: string;
 }
 
+/** Una nota del hogar: algo para tener apuntado que no es una tarea (una talla, un código, una receta…). */
+export interface Note {
+  id: ID;
+  /** opcional; hace falta título o texto */
+  title: string;
+  body: string;
+  /** fijada arriba del todo */
+  pinned: boolean;
+  /** última vez que se cambió el título o el texto (fijarla no cuenta) */
+  updated_at: string;
+  household_id?: ID;
+  created_at?: string;
+}
+
 /** Cuenta que forma parte del hogar. Los admins pueden sacar a alguien y nombrar otros admins. */
 export interface Member {
   user_id: string;
@@ -166,9 +180,10 @@ export interface Data {
   wishes: Wish[];
   members: Member[];
   tasks: Task[];
+  notes: Note[];
 }
 
-export type Table = 'people' | 'jobs' | 'shifts' | 'expenses' | 'month_plans' | 'recurring_expenses' | 'wishes' | 'household_members' | 'tasks';
+export type Table = 'people' | 'jobs' | 'shifts' | 'expenses' | 'month_plans' | 'recurring_expenses' | 'wishes' | 'household_members' | 'tasks' | 'notes';
 
 export interface Session {
   user: { id: string; email?: string };

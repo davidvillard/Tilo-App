@@ -15,6 +15,7 @@ import { Hogar } from '@/pages/Hogar';
 import { Navidad } from '@/pages/Navidad';
 import { Ajustes } from '@/pages/Ajustes';
 import { Pendientes } from '@/pages/Pendientes';
+import { Notas } from '@/pages/Notas';
 
 // El enlace del correo de recuperación vuelve con #…type=recovery. Se lee al cargar, antes de que Supabase limpie la URL.
 const CAME_FROM_RECOVERY = location.hash.includes('type=recovery');
@@ -76,6 +77,7 @@ function Router() {
     hogar: <Hogar />,
     navidad: <Navidad />,
     pendientes: <Pendientes />,
+    notas: <Notas />,
     ajustes: <Ajustes />,
   }[route];
   return <AppShell route={route} go={go}>{page}</AppShell>;

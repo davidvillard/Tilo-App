@@ -7,7 +7,7 @@ import { backend, type ChangePayload } from './backend';
 import { expenseValue, prepareData, recurringDue, todayIso } from './calc';
 import { categoryName } from './categories';
 import { money, uuid } from './format';
-import type { Data, Expense, Household, Member, Person, Priority, Recurring, Session, Task, Wish } from './types';
+import type { Data, Expense, Household, Member, Note, Person, Priority, Recurring, Session, Task, Wish } from './types';
 
 /** Lo que se abre en la hoja de gasto: nuevo (con valores por defecto), editar o marcar como pagado. */
 export type SheetState =
@@ -120,7 +120,7 @@ export function DataProvider({ session, household, children }: { session: Sessio
       const d = dataRef.current;
       if (!d) return false;
       if (old.household_id && old.household_id === household.id) return true;
-      return [d.people, d.jobs, d.expenses, d.incomes, d.giftIdeas, d.recurring, d.wishes, d.tasks].some((list) => list.some((r) => r.id === old.id))
+      return [d.people, d.jobs, d.expenses, d.incomes, d.giftIdeas, d.recurring, d.wishes, d.tasks, d.notes].some((list) => list.some((r) => r.id === old.id))
         || Boolean(old.job_id && d.jobs.some((j) => j.id === old.job_id));
     };
     const stop = backend.subscribe((p: ChangePayload) => {
@@ -205,6 +205,15 @@ function makeActions(ctx: AppContext) {
       if (!ok) return;
       toast(`${t.title} eliminado`, {
         action: { label: 'Deshacer', onClick: () => run(() => backend.upsert('tasks', { ...t }), 'Recuperado') },
+      });
+    },
+    saveNote: (n: Note, msg?: string) => run(() => backend.upsert('notes', { ...n }), msg),
+    pinNote: (n: Note) => run(() => backend.upsert('notes', { ...n, pinned: !n.pinned }), n.pinned ? 'Nota desfijada' : 'Nota fijada arriba'),
+    deleteNote: async (n: Note) => {
+      const ok = await run(() => backend.remove('notes', { id: n.id }));
+      if (!ok) return;
+      toast(`${n.title.trim() || 'Nota'} eliminada`, {
+        action: { label: 'Deshacer', onClick: () => run(() => backend.upsert('notes', { ...n }), 'Nota recuperada') },
       });
     },
     saveWish: (w: Wish, msg: string) => run(() => backend.upsert('wishes', { ...w }), msg),

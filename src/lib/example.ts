@@ -84,6 +84,11 @@ export function exampleData(): Data {
     { id: 't-3', title: 'Cambiar la bombilla del baño', note: '', person_id: null, due: null, priority: 3, done_at: null },
     { id: 't-4', title: 'Devolver el taladro a la vecina', note: '', person_id: 'p-sara', due: null, priority: 2, done_at: `${addDays(today, -3)}T18:00:00Z` },
   ];
+  const notes: Data['notes'] = [
+    { id: 'n-1', title: 'Wifi de casa', body: 'Red: CasaSara_5G\nContraseña: en la pegatina del router', pinned: true, updated_at: `${addDays(today, -20)}T10:00:00Z` },
+    { id: 'n-2', title: 'Tallas', body: 'Sara: camiseta M, pie 38\nÁlex: camiseta L, pie 43', pinned: false, updated_at: `${addDays(today, -4)}T19:30:00Z` },
+    { id: 'n-3', title: '', body: 'El fontanero que vino en verano se llama Rubén. Cobró 60 € la visita.', pinned: false, updated_at: `${addDays(today, -1)}T09:15:00Z` },
+  ];
   const members = [{ user_id: 'demo', is_admin: true }, { user_id: 'demo-alex', is_admin: false }];
-  return { people, jobs, shifts, expenses, giftIdeas: [], incomes: [], plans, recurring, wishes, members, tasks };
+  return { people, jobs, shifts, expenses, giftIdeas: [], incomes: [], plans, recurring, wishes, members, tasks, notes };
 }

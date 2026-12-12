@@ -66,7 +66,7 @@ function fail(error: { code?: string; message?: string } | null, fallback?: stri
   throw new Error(msg, { cause: error });
 }
 
-const LIVE_TABLES: Table[] = ['people', 'jobs', 'shifts', 'expenses', 'month_plans', 'recurring_expenses', 'wishes', 'household_members', 'tasks'];
+const LIVE_TABLES: Table[] = ['people', 'jobs', 'shifts', 'expenses', 'month_plans', 'recurring_expenses', 'wishes', 'household_members', 'tasks', 'notes'];
 
 function supabaseBackend(): Backend {
   const sb = createClient(url!, key!);
@@ -132,7 +132,7 @@ function supabaseBackend(): Backend {
     },
     async load() {
       const q = (t: Table) => sb.from(t).select('*').eq('household_id', hid);
-      const [people, jobs, shifts, expenses, plans, recurring, wishes, members, tasks] = await Promise.all([
+      const [people, jobs, shifts, expenses, plans, recurring, wishes, members, tasks, notes] = await Promise.all([
         q('people').order('created_at'),
         q('jobs').order('created_at'),
         q('shifts'),
@@ -142,8 +142,9 @@ function supabaseBackend(): Backend {
         q('wishes').order('created_at'),
         sb.from('household_members').select('user_id, is_admin, joined_at').eq('household_id', hid).order('joined_at'),
         q('tasks').order('created_at'),
+        q('notes').order('updated_at', { ascending: false }),
       ]);
-      for (const r of [people, jobs, shifts, expenses, plans, recurring, wishes, members, tasks]) fail(r.error, 'No se pudieron cargar los datos.');
+      for (const r of [people, jobs, shifts, expenses, plans, recurring, wishes, members, tasks, notes]) fail(r.error, 'No se pudieron cargar los datos.');
       return {
         people: people.data ?? [],
         jobs: jobs.data ?? [],
@@ -156,6 +157,7 @@ function supabaseBackend(): Backend {
         wishes: (wishes.data ?? []).map((w) => ({ ...w, price: w.price == null ? null : Number(w.price) })),
         members: members.data ?? [],
         tasks: tasks.data ?? [],
+        notes: notes.data ?? [],
       } as Data;
     },
     async upsert(table, row) {
