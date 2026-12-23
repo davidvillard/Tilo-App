@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   christmasSeason, monthHasData, monthIncome, monthPlan, monthSummary, monthsWithData,
-  monthNow, monthSpending, plannedVsPaid, prepareData, recurringDue, splitGiftIdeas, toNumber, weekStart,
+  monthNow, monthSpending, plannedVsPaid, prepareData, recurringDue, recurringRows, splitGiftIdeas, toNumber, weekStart,
 } from './calc';
 import type { Data, Expense, Job } from './types';
 
@@ -90,16 +90,16 @@ test('ahorro = ingresos - pagado - previsto, y plan heredado', () => {
   expect(plannedVsPaid(d, '2026-11')[0].diff).toBe(-20);
 });
 
-test('Regalos: ni las ideas ni lo decidido cuentan en el resumen; solo lo comprado, como pagado', () => {
+test('Regalos: las ideas no cuentan; lo decidido es previsto y lo comprado, pagado', () => {
   const d = splitGiftIdeas(data({ expenses: [
     expense({ id: 'idea', recipient: 'Mamá', status: 'planned', planned: 50 }),
     expense({ id: 'decidido', recipient: 'Papá', status: 'planned', planned: 30, decided: true }),
     expense({ id: 'comprado', recipient: 'Lua', status: 'real', amount: 20 }),
     expense({ id: 'normal', status: 'planned', planned: 10 }),
   ] }));
-  expect(d.giftIdeas.map((e) => e.id)).toEqual(['idea', 'decidido']);
-  expect(d.expenses.map((e) => e.id)).toEqual(['comprado', 'normal']);
-  expect(monthSpending(d, '2026-11')).toMatchObject({ paid: 20, pending: 10 });
+  expect(d.giftIdeas.map((e) => e.id)).toEqual(['idea']);
+  expect(d.expenses.map((e) => e.id).sort()).toEqual(['comprado', 'decidido', 'normal']);
+  expect(monthSpending(d, '2026-11')).toMatchObject({ paid: 20, pending: 40 });
   // Volver a separar no cambia nada (los datos llegan ya separados al recargar).
   expect(splitGiftIdeas(d)).toEqual(d);
 });
@@ -186,4 +186,39 @@ test('Ahora: lo apartado para el ahorro se resta, y no se hereda al mes siguient
   }));
   expect(monthNow(d, '2026-11', '2026-11-20').now).toBe(480);
   expect(monthNow(d, '2026-12', '2026-12-02').saved).toBe(0);
+});
+
+test('Sueldo de un mes concreto: lo puesto a mano solo cuenta ese mes', () => {
+  const d = data({ jobs: [job({ monthly_net: 700, payments: 12, month_amounts: { '2026-11': 900, '2026-12': 600 } })] });
+  expect(monthIncome(d, '2026-11').total).toBe(900);
+  expect(monthIncome(d, '2026-12').total).toBe(600);
+  expect(monthIncome(d, '2027-01').total).toBe(700);
+  expect(monthHasData(d, '2026-11')).toBe(true);
+});
+
+test('Ahorro: lo sacado vuelve a estar disponible', () => {
+  const d = data({
+    jobs: [job({ monthly_net: 1000, payments: 12 })],
+    plans: { '2026-11': { month: '2026-11-01', savings_goal: 100, budgets: {}, saved: 100, withdrawn: 10 } },
+  });
+  expect(monthSummary(d, '2026-11').forecast).toBe(910);
+  expect(monthNow(d, '2026-11', '2026-11-15').now).toBe(910);
+  expect(monthSummary(d, '2026-12').withdrawn).toBe(0); // no se hereda
+});
+
+test('Cambiar un fijo: solo este mes, desde el siguiente o todos', () => {
+  const rows = [
+    expense({ id: 'oct', recurring_id: 'r', date: '2026-10-31', status: 'real', planned: 40, amount: 40 }),
+    expense({ id: 'nov', recurring_id: 'r', date: '2026-11-30', status: 'planned', planned: 40 }),
+    expense({ id: 'dic', recurring_id: 'r', date: '2026-12-31', status: 'planned', planned: 40 }),
+    expense({ id: 'otro', recurring_id: null, date: '2026-11-03', status: 'planned', planned: 5 }),
+  ];
+  expect(recurringRows(rows, 'r', '2026-11', 'month', { amount: 50 }).map((e) => [e.id, e.planned])).toEqual([['nov', 50]]);
+  expect(recurringRows(rows, 'r', '2026-11', 'next', { amount: 50 }).map((e) => [e.id, e.planned])).toEqual([['dic', 50]]);
+  const all = recurringRows(rows, 'r', '2026-11', 'all', { amount: 50, day: 5 });
+  expect(all.map((e) => [e.id, e.date, e.planned, e.amount])).toEqual([
+    ['oct', '2026-10-31', 40, 40], // pagado: conserva importe y fecha
+    ['nov', '2026-11-05', 50, null],
+    ['dic', '2026-12-05', 50, null],
+  ]);
 });

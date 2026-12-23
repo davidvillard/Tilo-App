@@ -4,10 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { backend, type ChangePayload } from './backend';
-import { expenseValue, prepareData, recurringDue, todayIso } from './calc';
+import { expenseValue, prepareData, recurringDue, recurringRows, todayIso, type RecurringPatch, type RecurringScope } from './calc';
 import { categoryName } from './categories';
 import { money, uuid } from './format';
-import type { Data, Expense, Household, Member, Note, Person, Priority, Recurring, Session, Task, Wish } from './types';
+import type { Data, Expense, Household, Job, Member, Note, Person, Priority, Recurring, Session, Task, Wish } from './types';
 
 /** Lo que se abre en la hoja de gasto: nuevo (con valores por defecto), editar o marcar como pagado. */
 export type SheetState =
@@ -161,6 +161,8 @@ export function DataProvider({ session, household, children }: { session: Sessio
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+type PlanFields = { savings_goal: number; budgets: Record<string, number>; saved?: number; withdrawn?: number };
+
 /** Escrituras con sus mensajes. Eliminar un gasto se puede deshacer desde el aviso. */
 function makeActions(ctx: AppContext) {
   const { run } = ctx;
@@ -186,8 +188,19 @@ function makeActions(ctx: AppContext) {
       await backend.upsert('recurring_expenses', { ...t });
       await backend.upsert('expenses', { ...first });
     }, 'Gasto fijo añadido: se apuntará cada mes'),
-    saveRecurringAmount: (t: Recurring, amount: number) =>
-      run(() => backend.upsert('recurring_expenses', { ...t, amount }), 'Importe actualizado para los próximos meses'),
+    /** Cambia un gasto fijo solo en el mes ym, desde el siguiente o en todos. */
+    updateRecurring: (t: Recurring, patch: RecurringPatch, ym: string, scope: RecurringScope, skipId?: string) => run(async () => {
+      if (scope !== 'month') await backend.upsert('recurring_expenses', { ...t, ...patch });
+      for (const e of recurringRows([...ctx.data.expenses, ...ctx.data.incomes].filter((x) => x.id !== skipId), t.id, ym, scope, patch)) {
+        await backend.upsert('expenses', { ...e });
+      }
+    }, scope === 'month' ? 'Cambiado solo en ese mes' : scope === 'next' ? 'Cambiado a partir del mes siguiente' : 'Cambiado en todos los meses'),
+    /** Lo cobrado en un mes concreto; con null vuelve a contar lo habitual. */
+    setMonthAmount: (job: Job, ym: string, value: number | null) => {
+      const month_amounts = { ...job.month_amounts };
+      if (value == null) delete month_amounts[ym]; else month_amounts[ym] = value;
+      return run(() => backend.upsert('jobs', { ...job, month_amounts }), value == null ? 'Vuelve a contar lo habitual' : 'Importe de este mes guardado');
+    },
     removeRecurring: (t: Recurring) => run(async () => {
       // Se quitan también sus previstos sin pagar; los ya pagados se quedan.
       await backend.remove('expenses', { recurring_id: t.id, status: 'planned' });
@@ -227,9 +240,10 @@ function makeActions(ctx: AppContext) {
     removeMember: (p: Person) => run(() => backend.removeMember(p.user_id!), `${p.name} ya no está en el hogar`),
     setAdmin: (p: Person, admin: boolean) =>
       run(() => backend.setAdmin(p.user_id!, admin), admin ? `${p.name} ahora es administrador` : `${p.name} ya no es administrador`),
-    savePlan: (patch: { savings_goal?: number; budgets?: Record<string, number>; saved?: number }, base: { savings_goal: number; budgets: Record<string, number>; saved?: number }, msg: string) =>
+    savePlan: (patch: Partial<PlanFields>, base: PlanFields, msg: string) =>
       run(() => backend.upsert('month_plans', {
-        month: `${ctx.ym}-01`, savings_goal: Number(base.savings_goal || 0), budgets: { ...(base.budgets || {}) }, saved: Number(base.saved || 0), ...patch,
+        month: `${ctx.ym}-01`, savings_goal: Number(base.savings_goal || 0), budgets: { ...(base.budgets || {}) },
+        saved: Number(base.saved || 0), withdrawn: Number(base.withdrawn || 0), ...patch,
       }), msg),
   };
 }

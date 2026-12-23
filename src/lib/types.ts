@@ -36,6 +36,8 @@ export interface Job {
   pay_day?: number | null;
   /** la nómina de cada mes llega el día de cobro del mes anterior (p. ej. el 27) */
   pay_ahead?: boolean;
+  /** lo cobrado en meses concretos cuando no es lo habitual, por 'YYYY-MM' */
+  month_amounts?: Record<string, number>;
   household_id?: ID;
   created_at?: string;
 }
@@ -90,6 +92,8 @@ export interface MonthPlan {
   savings_goal: number;
   /** cuánto del objetivo ya se ha apartado este mes */
   saved?: number;
+  /** dinero sacado de la cuenta de ahorro para usarlo este mes */
+  withdrawn?: number;
   budgets: Record<string, number>;
   household_id?: ID;
 }

@@ -8,7 +8,8 @@ import {
   Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle,
 } from '@/components/ui/drawer';
 import { CategoryIcon, Field, NativeSelect, Tag } from '@/components/bits';
-import { expenseValue, toNumber } from '@/lib/calc';
+import { expenseValue, toNumber, type RecurringPatch, type RecurringScope } from '@/lib/calc';
+import { ScopePicker } from '@/components/recurring';
 import { categoriesFor, category, categoryName } from '@/lib/categories';
 import { dayLong, decimal, money, monthName, parseLink, uuid } from '@/lib/format';
 import { useApp, type SheetState } from '@/lib/store';
@@ -152,6 +153,9 @@ function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> })
   const [link, setLink] = useState(ed?.link ?? defaults.link ?? '');
   const [planned, setPlanned] = useState(ed ? ed.status === 'planned' : defaults.status === 'planned');
   const [repeat, setRepeat] = useState(false);
+  // Si el gasto viene de un fijo, se elige a qué meses afecta el cambio.
+  const template = ed?.recurring_id ? data.recurring.find((t) => t.id === ed.recurring_id) : undefined;
+  const [scope, setScope] = useState<RecurringScope>('month');
 
   const amount = toNumber(value);
   const isGift = !income && cat === 'regalos';
@@ -172,8 +176,26 @@ function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> })
     };
     closeSheet();
     if (ed) {
+      const month = ed.date.slice(0, 7);
+      // Solo se llevan a otros meses los campos que se han tocado.
+      const patch: RecurringPatch = {
+        ...(amount !== expenseValue(ed) && { amount }),
+        ...(fields.note !== ed.note && { note: fields.note }),
+        ...(cat !== ed.category && { category: cat }),
+        ...(fields.person_id !== ed.person_id && { person_id: fields.person_id }),
+        ...(date !== ed.date && { day: Number(date.slice(8)) }),
+      };
+      // «Desde el mes siguiente» deja este como estaba.
+      if (template && scope === 'next') {
+        await actions.updateRecurring(template, patch, month, 'next');
+        return;
+      }
       // Al editar un gasto pagado se conserva lo previsto, para seguir viendo la diferencia.
       await actions.saveExpense({ ...ed, ...fields, planned: planned ? amount : ed.planned ?? null, amount: planned ? null : amount }, income ? 'Ingreso actualizado' : 'Gasto actualizado');
+      if (template && scope === 'all') {
+        // El de este mes ya está guardado: se cambian la plantilla y los demás meses.
+        await actions.updateRecurring(template, patch, month, 'all', ed.id);
+      }
       return;
     }
     const row: Expense = {
@@ -254,6 +276,7 @@ function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> })
           <Toggle checked={planned} onChange={setPlanned} icon={CalendarClock}
             label={income ? 'Aún no me lo han pagado' : 'Aún no lo he pagado'}
             hint={income ? 'Cuenta como previsto hasta que lo cobres.' : 'Cuenta como previsto hasta que lo pagues.'} />
+          {template && ed && <ScopePicker value={scope} onChange={setScope} ym={ed.date.slice(0, 7)} />}
           {!ed && <Toggle checked={repeat} onChange={setRepeat} icon={Repeat} label="Se repite cada mes" hint="Se apuntará solo como previsto el mismo día de cada mes." />}
         </div>
       </div>

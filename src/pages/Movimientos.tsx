@@ -1,17 +1,15 @@
-// Movimientos: los gastos del mes por día, con buscador y filtros, y los gastos fijos.
+// Movimientos: los gastos del mes por día, con buscador y filtros, y en otra pestaña los fijos.
 import { useMemo, useState } from 'react';
-import { Plus, Repeat, Search, Trash2, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
-import { Card, CardTitle, CategoryIcon, EmptyState, MonthSwitcher, NativeSelect, PageHeader } from '@/components/bits';
+import { Card, EmptyState, MonthSwitcher, NativeSelect, PageHeader } from '@/components/bits';
 import { ExpenseRow } from '@/components/expenses';
-import { useConfirm } from '@/components/confirm';
-import { expenseValue, toNumber } from '@/lib/calc';
+import { FixedList } from '@/components/recurring';
+import { expenseValue } from '@/lib/calc';
 import { CATEGORIES, INCOME_CATEGORIES, categoryName } from '@/lib/categories';
-import { cap, dayLong, decimal, money, monthName } from '@/lib/format';
+import { dayLong, money, monthName } from '@/lib/format';
 import { useApp } from '@/lib/store';
-import type { Recurring } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 type Status = 'all' | 'real' | 'planned';
@@ -21,6 +19,7 @@ export function Movimientos() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<Status>('all');
   const [cat, setCat] = useState('');
+  const [view, setView] = useState<'month' | 'fixed'>('month');
 
   // Gastos e ingresos sueltos del mes en la misma lista; los totales de arriba van por separado.
   const month = useMemo(() => [...data.expenses, ...data.incomes].filter((e) => e.date.startsWith(ym)), [data.expenses, data.incomes, ym]);
@@ -42,6 +41,12 @@ export function Movimientos() {
   return (
     <>
       <PageHeader title="Movimientos"><MonthSwitcher /></PageHeader>
+
+      <div className="mb-4">
+        <Segmented value={view} onChange={setView} options={[['month', 'Del mes'], ['fixed', 'Fijos']]} />
+      </div>
+
+      {view === 'fixed' ? <FixedList /> : <>
 
       <div className={cn('mb-4 grid grid-cols-2 gap-3', earned > 0 ? 'sm:max-w-xl sm:grid-cols-3' : 'sm:max-w-md')}>
         <Stat label="Pagado" value={money(paid)} />
@@ -83,7 +88,7 @@ export function Movimientos() {
         </EmptyState>
       )}
 
-      <Fixed />
+      </>}
     </>
   );
 }
@@ -109,76 +114,5 @@ function Segmented<T extends string>({ value, onChange, options }: { value: T; o
         </button>
       ))}
     </div>
-  );
-}
-
-/** Gastos fijos: plantillas que se apuntan solas cada mes. Se tocan desde una hoja con Guardar y Quitar. */
-function Fixed() {
-  const { data, personName } = useApp();
-  const [open, setOpen] = useState<Recurring | null>(null);
-  return (
-    <Card className="mt-6">
-      <CardTitle><span className="flex items-center gap-2"><Repeat className="size-4" /> Gastos fijos</span></CardTitle>
-      <p className="-mt-1 mb-2 max-w-[62ch] text-sm text-muted-foreground">
-        Se apuntan solos como previstos al empezar cada mes. Para añadir uno, marca «Se repite cada mes» al apuntar un gasto.
-      </p>
-      {data.recurring.length ? data.recurring.map((t) => (
-        <button key={t.id} onClick={() => setOpen(t)} className="flex w-full items-center gap-3 border-b py-3 text-left last:border-b-0 hover:bg-accent/40">
-          <CategoryIcon id={t.category} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{t.note || categoryName(t.category)}</span>
-            <span className="block text-sm text-muted-foreground">{categoryName(t.category)} · {personName(t.person_id)} · día {t.day}</span>
-          </span>
-          <span className={cn('font-semibold', t.kind === 'income' && 'text-income')}>{t.kind === 'income' ? '+' : ''}{money(Number(t.amount))}</span>
-        </button>
-      )) : <p className="text-sm text-muted-foreground">Todavía no hay ninguno.</p>}
-      <RecurringSheet t={open} onClose={() => setOpen(null)} />
-    </Card>
-  );
-}
-
-function RecurringSheet({ t, onClose }: { t: Recurring | null; onClose: () => void }) {
-  const { actions } = useApp();
-  const confirm = useConfirm();
-  const [value, setValue] = useState('');
-  const [shown, setShown] = useState<Recurring | null>(null);
-  if (t && t !== shown) { setShown(t); setValue(decimal(Number(t.amount))); }
-  const r = t ?? shown;
-  const amount = toNumber(value);
-  return (
-    <Drawer open={Boolean(t)} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DrawerContent className="mx-auto w-full max-w-lg">
-        {r && (
-          <form onSubmit={async (e) => { e.preventDefault(); if (amount > 0 && await actions.saveRecurringAmount(r, amount)) onClose(); }}>
-            <DrawerHeader>
-              <DrawerTitle>{cap(r.note || categoryName(r.category))}</DrawerTitle>
-              <DrawerDescription>{r.kind === 'income' ? 'Ingreso fijo' : 'Gasto fijo'}, el día {r.day} de cada mes. El importe nuevo se aplica a los meses que aún no se han apuntado.</DrawerDescription>
-            </DrawerHeader>
-            <div className="px-4">
-              <label className="text-sm font-medium text-muted-foreground">Importe
-                <Input autoFocus className="mt-1.5 h-11 text-lg" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
-              </label>
-            </div>
-            <DrawerFooter className="flex-row items-center">
-              <Button
-                type="button" variant="delete-ghost" className="mr-auto"
-                onClick={async () => {
-                  const ok = await confirm({
-                    title: '¿Quitar este gasto fijo?',
-                    text: `«${r.note || categoryName(r.category)}» dejará de apuntarse cada mes. Se borran sus previstos sin pagar; los que ya pagaste se quedan.`,
-                    ok: 'Quitar',
-                  });
-                  if (ok && await actions.removeRecurring(r)) onClose();
-                }}
-              >
-                <Trash2 /> Quitar
-              </Button>
-              <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-              <Button type="submit" variant="save" disabled={!(amount > 0)}>Guardar</Button>
-            </DrawerFooter>
-          </form>
-        )}
-      </DrawerContent>
-    </Drawer>
   );
 }

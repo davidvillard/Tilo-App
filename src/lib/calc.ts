@@ -46,6 +46,8 @@ export interface IncomeRow {
   estimate: number;
   hours: number;
   estHours: number;
+  /** el importe de este mes se puso a mano */
+  custom: boolean;
 }
 
 /**
@@ -74,7 +76,10 @@ export function monthIncome(data: Pick<Data, 'jobs' | 'shifts'>, ym: string) {
       amount = hours * n(job.hourly_rate);
       estimate = estHours * n(job.hourly_rate);
     }
-    rows.push({ job, amount, estimate, hours, estHours });
+    const own = job.month_amounts?.[ym];
+    const custom = own != null;
+    if (custom) { amount = n(own); estimate = 0; estHours = 0; }
+    rows.push({ job, amount, estimate, hours, estHours, custom });
     total += amount + estimate;
     estimated += estimate;
   }
@@ -97,15 +102,15 @@ export function monthSpending(data: Pick<Data, 'expenses'>, ym: string) {
   return { paid, pending, byCategory, list };
 }
 
-export type PlanView = Pick<MonthPlan, 'savings_goal' | 'budgets' | 'saved'> & { inheritedFrom: string | null };
+export type PlanView = Pick<MonthPlan, 'savings_goal' | 'budgets' | 'saved' | 'withdrawn'> & { inheritedFrom: string | null };
 
 /** Plan del mes; si no existe se hereda el último mes anterior que tenga plan. */
 export function monthPlan(data: Pick<Data, 'plans'>, ym: string): PlanView {
   if (data.plans[ym]) return { ...data.plans[ym], inheritedFrom: null };
   const prev = Object.keys(data.plans).filter((k) => k < ym).sort().pop();
   return prev
-    ? { ...data.plans[prev], saved: 0, inheritedFrom: prev } // lo apartado es de cada mes, no se hereda
-    : { savings_goal: 0, budgets: {}, saved: 0, inheritedFrom: null };
+    ? { ...data.plans[prev], saved: 0, withdrawn: 0, inheritedFrom: prev } // lo apartado y lo sacado son de cada mes
+    : { savings_goal: 0, budgets: {}, saved: 0, withdrawn: 0, inheritedFrom: null };
 }
 
 /**
@@ -119,8 +124,8 @@ export function christmasSeason(today: string) {
 }
 
 /** Un mes cuenta para el informe si se le apuntó algo: un gasto, un previsto o su propio presupuesto u objetivo. */
-export function monthHasData(data: Pick<Data, 'plans' | 'expenses' | 'incomes'>, ym: string) {
-  return Boolean(data.plans[ym]) || [...data.expenses, ...data.incomes].some((e) => (e.date || '').startsWith(ym));
+export function monthHasData(data: Pick<Data, 'plans' | 'expenses' | 'incomes'> & Partial<Pick<Data, 'jobs'>>, ym: string) {
+  return Boolean(data.plans[ym]) || Boolean(data.jobs?.some((j) => j.month_amounts?.[ym] != null)) || [...data.expenses, ...data.incomes].some((e) => (e.date || '').startsWith(ym));
 }
 
 /** Ingresos sueltos del mes (te pagan su parte, una venta…): cobrados y previstos. */
@@ -150,9 +155,11 @@ export function monthSummary(data: Data, ym: string) {
   }
   /** reservado en presupuestos y aún sin apuntar */
   const reserved = committed - spending.paid - spending.pending;
-  /** lo que quedará libre: entra − ahorro − gastos (presupuestados o apuntados) */
-  const forecast = income.total - goal - committed;
-  return { ym, income, spending, plan, goal, left, committed, reserved, forecast };
+  /** dinero traído de la cuenta de ahorro */
+  const withdrawn = n(plan.withdrawn);
+  /** lo que quedará libre: entra + sacado de ahorros − ahorro − gastos (presupuestados o apuntados) */
+  const forecast = income.total + withdrawn - goal - committed;
+  return { ym, income, spending, plan, goal, left, committed, reserved, withdrawn, forecast };
 }
 export type MonthSummary = ReturnType<typeof monthSummary>;
 
@@ -169,7 +176,7 @@ export const payDate = (job: Pick<Job, 'pay_day' | 'pay_ahead'>, ym: string) => 
 /**
  * Lo que hay ahora mismo: cobrado hasta hoy − pagado. Un sueldo cuenta como cobrado cuando ya pasó
  * su día de cobro (sin día fijado, desde que empieza el mes); los ingresos sueltos, cuando están cobrados.
- * También se resta lo que ya habéis apartado para el ahorro.
+ * También se resta lo que ya habéis apartado para el ahorro y se suma lo que habéis sacado de él.
  */
 export function monthNow(data: Data, ym: string, today: string) {
   const M = monthSummary(data, ym);
@@ -184,7 +191,8 @@ export function monthNow(data: Data, ym: string, today: string) {
   }
   const spent = M.spending.paid;
   const saved = n(M.plan.saved);
-  return { received, spent, saved, now: received - spent - saved, toCome };
+  const withdrawn = M.withdrawn;
+  return { received, spent, saved, withdrawn, now: received - spent - saved + withdrawn, toCome };
 }
 
 /**
@@ -200,6 +208,40 @@ export function recurringDue(templates: Pick<Recurring, 'day' | 'last_month'>[] 
     }
   }
   return due;
+}
+
+export type RecurringScope = 'month' | 'next' | 'all';
+/** Lo que se puede cambiar de un gasto fijo; solo se pasan los campos que cambian. */
+export interface RecurringPatch {
+  amount?: number;
+  category?: string;
+  note?: string;
+  person_id?: string | null;
+  day?: number;
+}
+
+/**
+ * Gastos ya apuntados de un fijo que hay que cambiar. «month»: solo el del mes ym; «next»: los
+ * posteriores a ym; «all»: todos. Fuera de «month», lo ya pagado conserva su importe y su fecha.
+ */
+export function recurringRows(rows: Expense[], id: string, ym: string, scope: RecurringScope, patch: RecurringPatch) {
+  const { amount, day, ...rest } = patch;
+  return rows
+    .filter((e) => {
+      const m = e.date.slice(0, 7);
+      return e.recurring_id === id && (scope === 'all' || (scope === 'month' ? m === ym : m > ym));
+    })
+    .map((e) => {
+      const next: Expense = { ...e, ...rest };
+      const planned = e.status === 'planned';
+      if (amount != null && planned) next.planned = amount;
+      if (amount != null && !planned && scope === 'month') next.amount = amount;
+      if (day != null && (planned || scope === 'month')) {
+        const days = daysInMonth(e.date.slice(0, 7));
+        next.date = days[Math.min(day, days.length) - 1];
+      }
+      return next;
+    });
 }
 
 /** Gastos que eran previstos y ya se pagaron: diferencia negativa = gastaste menos. */
@@ -222,11 +264,11 @@ export function monthsWithData(data: Data, ym: string, count = 6) {
 export const monthlyApprox = (rate: unknown, hours: unknown) => (n(rate) * n(hours) * 52) / 12;
 
 /**
- * Regalo sin comprar (idea o decidido). No cuenta en el resumen: un regalo solo pasa a ser gasto
- * cuando se marca como comprado.
+ * Idea de regalo: no cuenta en el resumen. Un regalo decidido y sin pagar sí cuenta, como previsto
+ * en el mes de su fecha; comprado es un gasto pagado.
  */
-export const isGiftIdea = (e: Pick<Expense, 'recipient' | 'status'>) =>
-  Boolean(e.recipient) && e.status === 'planned';
+export const isGiftIdea = (e: Pick<Expense, 'recipient' | 'status' | 'decided'>) =>
+  Boolean(e.recipient) && e.status === 'planned' && !e.decided;
 
 export const isIncome = (e: Pick<Expense, 'kind'>) => e.kind === 'income';
 
@@ -240,7 +282,7 @@ export function splitIncomes(data: Data): Data {
 export const prepareData = (data: Data) => splitGiftIdeas(splitIncomes(data));
 
 /**
- * Separa los regalos sin comprar del resto de gastos. Solo se ven en Navidad; todo lo demás
+ * Separa las ideas de regalo del resto de gastos. Solo se ven en Navidad; todo lo demás
  * (resumen, movimientos, informes) usa data.expenses y así no los cuenta.
  */
 export function splitGiftIdeas(data: Data): Data {

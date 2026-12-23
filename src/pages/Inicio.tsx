@@ -2,23 +2,23 @@
 // categoría frente al presupuesto, el objetivo de ahorro, los ingresos de cada uno y lo próximo por pagar.
 import { useState } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import { Briefcase, CalendarClock, Check, PiggyBank, Plus, SquarePen, UserPlus } from 'lucide-react';
+import { Briefcase, CalendarClock, Check, Pencil, PiggyBank, Plus, SquarePen, Undo2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Card, CardTitle, CategoryIcon, MonthSwitcher, PageHeader, Tag } from '@/components/bits';
 import { ExpenseAmount } from '@/components/expenses';
 import type { Route } from '@/components/AppShell';
-import { expenseValue, monthNow, monthSummary, n, toNumber } from '@/lib/calc';
+import { expenseValue, monthNow, monthSummary, n, toNumber, type IncomeRow } from '@/lib/calc';
 import { CATEGORIES, category, categoryName } from '@/lib/categories';
 import { cap, dayShort, decimal, money, money0, monthLong, monthName } from '@/lib/format';
 import { useApp } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 export function Inicio({ go }: { go: (r: Route) => void }) {
-  const { data, ym, today, me, openSheet, personName } = useApp();
+  const { data, ym, today, me, openSheet, personName, canEdit } = useApp();
   const M = monthSummary(data, ym);
-  const { income, spending, goal, reserved, forecast } = M;
+  const { income, spending, goal, reserved, withdrawn, forecast } = M;
   const N = monthNow(data, ym, today);
   const plural = data.people.length > 1;
   const when = ym < today.slice(0, 7) ? 'past' : ym > today.slice(0, 7) ? 'future' : 'now';
@@ -28,7 +28,7 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
   const verb = isPast ? (plural ? 'os quedaron' : 'te quedaron') : plural ? 'os quedarán' : 'te quedarán';
   const started = data.jobs.length > 0 || data.expenses.length > 0;
 
-  const scale = Math.max(income.total, spending.paid + spending.pending + reserved + goal, 1);
+  const scale = Math.max(income.total + withdrawn, spending.paid + spending.pending + reserved + goal, 1);
   const pct = (v: number) => `${Math.max(0, (v / scale) * 100)}%`;
   const upcoming = spending.list.filter((e) => e.status === 'planned').sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
 
@@ -51,6 +51,7 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
             <dl className="grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
               <dt>Entran{income.estimated > 0.5 && <span className="text-muted-foreground"> ({money0(income.estimated)} estimados)</span>}</dt>
               <dd className="text-right font-semibold text-income">+{money0(income.total)}</dd>
+              {withdrawn > 0 && <><dt>Sacado de ahorros</dt><dd className="text-right font-semibold text-income">+{money0(withdrawn)}</dd></>}
               {goal > 0 && <><dt>Ahorro</dt><dd className="text-right font-semibold">−{money0(goal)}</dd></>}
               <dt>Gastado</dt><dd className="text-right font-semibold">−{money0(spending.paid)}</dd>
               {spending.pending > 0 && <><dt>Pagos previstos</dt><dd className="text-right font-semibold text-planned">−{money0(spending.pending)}</dd></>}
@@ -86,7 +87,7 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
                 <span className={cn('text-2xl font-bold tracking-tight', N.now < 0 ? 'text-over' : 'text-foreground')}>{money0(N.now)}</span>
               </div>
               <p className="text-sm text-muted-foreground">
-                {receivedLabel} <b className="text-foreground">{money0(N.received)}</b> menos pagado <b className="text-foreground">{money0(N.spent)}</b>{N.saved > 0 && <> menos apartado para ahorrar <b className="text-foreground">{money0(N.saved)}</b></>}.
+                {receivedLabel} <b className="text-foreground">{money0(N.received)}</b> menos pagado <b className="text-foreground">{money0(N.spent)}</b>{N.saved > 0 && <> menos apartado para ahorrar <b className="text-foreground">{money0(N.saved)}</b></>}{N.withdrawn > 0 && <> más sacado de ahorros <b className="text-foreground">{money0(N.withdrawn)}</b></>}.
                 {when === 'now' && ' Sirve para comprobar que cuadra con el banco.'}
               </p>
               {N.toCome.length > 0 && (
@@ -132,16 +133,9 @@ export function Inicio({ go }: { go: (r: Route) => void }) {
                   const total = rs.reduce((s, r) => s + r.amount + r.estimate, 0);
                   return (
                     <div key={p.id} className="flex items-start justify-between gap-3 border-b py-2.5 last:border-b-0">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="font-medium">{p.name}{p.id === me?.id && <span className="text-muted-foreground"> (tú)</span>}</p>
-                        {rs.map((r) => (
-                          <p key={r.job.id} className="text-sm text-muted-foreground">
-                            {r.job.name}
-                            {r.job.type === 'fixed'
-                              ? n(r.job.payments) === 14 && /-(06|12)$/.test(ym) ? ', con paga extra' : ''
-                              : `, ${decimal(r.hours) || 0} h${r.estHours > 0.1 ? ` + ${Math.round(r.estHours)} h estimadas` : ''}`}
-                          </p>
-                        ))}
+                        {rs.map((r) => <JobLine key={`${r.job.id}-${ym}`} r={r} editable={canEdit(p)} />)}
                       </div>
                       <span className="font-semibold">{money(total)}</span>
                     </div>
@@ -270,23 +264,26 @@ function Goal() {
   const { data, ym, actions } = useApp();
   const M = monthSummary(data, ym);
   const [value, setValue] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [move, setMove] = useState<{ field: 'saved' | 'withdrawn'; value: string } | null>(null);
   const apart = n(M.plan.saved);
-  const saveApart = async () => {
-    const v = toNumber(saved ?? '');
-    if (v < 0) return;
-    if (await actions.savePlan({ saved: v }, M.plan, v ? `Apartado ${money0(v)} este mes` : 'Apartado a 0')) setSaved(null);
-  };
+  const out = M.withdrawn;
+  const net = apart - out;
   const progress = M.goal > 0 ? Math.max(0, Math.min(100, (M.left / M.goal) * 100)) : 0;
   const save = async () => {
     if (await actions.savePlan({ savings_goal: toNumber(value) }, M.plan, 'Objetivo guardado')) setValue(null);
+  };
+  const saveMove = async () => {
+    const v = toNumber(move!.value);
+    if (v < 0) return;
+    const msg = move!.field === 'saved' ? `Apartado ${money0(v)} este mes` : `Sacado de ahorros ${money0(v)} este mes`;
+    if (await actions.savePlan({ [move!.field]: v }, M.plan, msg)) setMove(null);
   };
   return (
     <Card>
       <CardTitle aside={value == null && (
         <Button variant="ghost" size="sm" onClick={() => setValue(decimal(M.goal))}><SquarePen /> {M.goal ? 'Cambiar' : 'Poner'}</Button>
       )}>
-        <span className="flex items-center gap-2"><PiggyBank className="size-4" /> Objetivo de ahorro</span>
+        <span className="flex items-center gap-2"><PiggyBank className="size-4" /> {M.goal ? 'Objetivo de ahorro' : 'Ahorro'}</span>
       </CardTitle>
       {value != null ? (
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -301,25 +298,81 @@ function Goal() {
             <span className={cn('font-semibold', M.left >= M.goal ? 'text-income' : 'text-planned')}>{Math.round(progress)} %</span>
           </div>
           <Progress value={progress} className="h-2.5 [&>*]:bg-income" />
-          {saved != null ? (
-            <form className="flex gap-2 pt-2" onSubmit={(e) => { e.preventDefault(); saveApart(); }}>
-              <Input autoFocus className="h-10" inputMode="decimal" placeholder="Total apartado este mes" value={saved} onChange={(e) => setSaved(e.target.value)} aria-label="Total apartado este mes" />
-              <Button type="button" variant="ghost" onClick={() => setSaved(null)}>Cancelar</Button>
-              <Button type="submit" variant="save">Guardar</Button>
-            </form>
-          ) : (
-            <div className="flex items-center justify-between gap-3 border-t pt-2 text-sm">
-              <span className={cn(apart >= M.goal ? 'text-income' : 'text-muted-foreground')}>
-                {apart >= M.goal ? <><Check className="inline size-4" /> Apartado {money0(apart)}</> : <>Apartado {money0(apart)} · faltan {money0(M.goal - apart)}</>}
-              </span>
-              <Button variant="outline" size="sm" onClick={() => setSaved(decimal(apart || M.goal))}><PiggyBank /> Apartar</Button>
-            </div>
-          )}
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">Elige cuánto queréis ahorrar en {monthName(ym)} y verás si vais bien.</p>
       )}
+
+      {move ? (
+        <form className="mt-3 space-y-2 border-t pt-3" onSubmit={(e) => { e.preventDefault(); saveMove(); }}>
+          <label className="block text-sm text-muted-foreground">
+            {move.field === 'saved' ? `Total apartado en ${monthName(ym)}` : `Total sacado de ahorros en ${monthName(ym)}`}
+            <Input autoFocus className="mt-1 h-10" inputMode="decimal" value={move.value} onChange={(e) => setMove({ ...move, value: e.target.value })} />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setMove(null)}>Cancelar</Button>
+            <Button type="submit" variant="save">Guardar</Button>
+          </div>
+        </form>
+      ) : (
+        <dl className="mt-3 space-y-2 border-t pt-3 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <dt className={cn(M.goal > 0 && net >= M.goal ? 'text-income' : 'text-muted-foreground')}>
+              {M.goal > 0 && net >= M.goal && <Check className="mr-1 inline size-4" />}
+              Apartado {money0(apart)}{M.goal > 0 && net < M.goal && ` · faltan ${money0(M.goal - net)}`}
+            </dt>
+            <dd><Button variant="outline" size="sm" onClick={() => setMove({ field: 'saved', value: decimal(apart || M.goal) })}><PiggyBank /> Apartar</Button></dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-muted-foreground">Sacado de ahorros {money0(out)}</dt>
+            <dd><Button variant="outline" size="sm" onClick={() => setMove({ field: 'withdrawn', value: decimal(out) })}><Undo2 /> Sacar</Button></dd>
+          </div>
+          {out > 0 && (
+            <div className="flex items-center justify-between gap-3 font-semibold">
+              <dt>{net >= 0 ? 'Al final habéis apartado' : 'Al final habéis tirado de ahorros'}</dt>
+              <dd className={net < 0 ? 'text-planned' : 'text-income'}>{money0(Math.abs(net))}</dd>
+            </div>
+          )}
+        </dl>
+      )}
     </Card>
+  );
+}
+
+/** Un trabajo dentro de Ingresos; se puede poner lo cobrado de verdad en el mes que se está viendo. */
+function JobLine({ r, editable }: { r: IncomeRow; editable: boolean }) {
+  const { ym, actions } = useApp();
+  const [value, setValue] = useState<string | null>(null);
+  const detail = r.custom ? `, ${money(r.amount)} puesto a mano`
+    : r.job.type === 'fixed'
+      ? n(r.job.payments) === 14 && /-(06|12)$/.test(ym) ? ', con paga extra' : ''
+      : `, ${decimal(r.hours) || 0} h${r.estHours > 0.1 ? ` + ${Math.round(r.estHours)} h estimadas` : ''}`;
+  if (value != null) {
+    const v = toNumber(value);
+    const valid = value.trim() !== '' && v >= 0;
+    return (
+      <form className="space-y-2 py-1" onSubmit={async (e) => { e.preventDefault(); if (valid && await actions.setMonthAmount(r.job, ym, v)) setValue(null); }}>
+        <label className="block text-sm text-muted-foreground">Cobrado de {r.job.name} en {monthName(ym)}
+          <Input autoFocus className="mt-1 h-10" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="save" size="sm" disabled={!valid}>Guardar</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setValue(null)}>Cancelar</Button>
+          {r.custom && <Button type="button" variant="outline" size="sm" onClick={async () => { if (await actions.setMonthAmount(r.job, ym, null)) setValue(null); }}>Usar lo habitual</Button>}
+        </div>
+      </form>
+    );
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      {r.job.name}{detail}
+      {editable && (
+        <button type="button" className="ml-1.5 inline-flex items-center gap-1 align-middle font-semibold text-ring underline-offset-4 hover:underline"
+          aria-label={`Cambiar lo cobrado de ${r.job.name} en ${monthName(ym)}`} onClick={() => setValue(decimal(r.amount + r.estimate))}>
+          <Pencil className="size-3" /> Cambiar
+        </button>
+      )}
+    </p>
   );
 }
 

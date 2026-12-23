@@ -42,7 +42,11 @@ export function reportFor(d: Data, ym: string, householdName: string) {
   <h2>Resumen</h2>${table(
     row(['Ingresos', money(m.income.total)]) + (m.income.estimated > 0.5 ? row(['de ellos, estimados', money(m.income.estimated)]) : '') +
     row(['Gastado', money(m.spending.paid)]) + row(['Previsto sin pagar', money(m.spending.pending)]) +
-    row(['Objetivo de ahorro', money(m.goal)]) + row(['<b>Ahorro</b>', `<b>${money(m.left)}</b>`]) +
+    row(['Objetivo de ahorro', money(m.goal)]) +
+    (m.plan.saved || m.withdrawn
+      ? row(['Apartado para ahorrar', money(Number(m.plan.saved ?? 0))]) + row(['Sacado de ahorros', money(m.withdrawn)]) +
+        row(['Apartado al final', money(Number(m.plan.saved ?? 0) - m.withdrawn)])
+      : '') + row(['<b>Ahorro</b>', `<b>${money(m.left)}</b>`]) +
     row(['Diferencia con el objetivo', money(m.left - m.goal)]))}
   <h2>Ingresos por trabajo</h2>${table(head(['Persona y trabajo', 'Horas', 'Importe']) + m.income.rows.map((r) =>
     row([`${esc(d.people.find((p) => p.id === r.job.person_id)?.name)} · ${esc(r.job.name)}`, r.job.type === 'fixed' ? 'fijo' : decimal(r.hours + r.estHours), money(r.amount + r.estimate)])).join(''))}

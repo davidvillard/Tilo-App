@@ -28,7 +28,7 @@ React 19 + TypeScript + Vite, Tailwind CSS 4 con componentes de [shadcn/ui](http
 - `src/lib/backend.ts`: acceso a datos: Supabase o modo demo, con la misma interfaz.
 - `src/lib/store.tsx`: estado de la app con sesión: datos del hogar, mes visible, cambios en directo y acciones de guardar y eliminar.
 - `src/lib/types.ts`, `categories.ts` (icono y color de cada categoría), `format.ts`, `reports.ts` (CSV e informe descargable).
-- `src/components/`: armazón con la navegación (`AppShell`), hoja de gasto (`expenses`), confirmación y piezas comunes; `ui/` son los componentes de shadcn/ui.
+- `src/components/`: armazón con la navegación (`AppShell`), hoja de gasto (`expenses`), gastos fijos (`recurring`), confirmación y piezas comunes; `ui/` son los componentes de shadcn/ui.
 - `src/pages/`: Inicio, Movimientos, Horarios, Informes, Pendientes, Notas, Hogar y Navidad. `src/screens/`: acceso y alta del hogar.
 - `supabase/migrations/`: tablas, funciones y seguridad por filas.
 - `brand/`: logos. `prototipo/`: primer prototipo de una sola página.
