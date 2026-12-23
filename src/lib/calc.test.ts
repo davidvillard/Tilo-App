@@ -90,16 +90,17 @@ test('ahorro = ingresos - pagado - previsto, y plan heredado', () => {
   expect(plannedVsPaid(d, '2026-11')[0].diff).toBe(-20);
 });
 
-test('Regalos: las ideas no cuentan; lo decidido es previsto y lo comprado, pagado', () => {
+test('Regalos: ni las ideas ni lo decidido cuentan; lo comprado sí, y lo apuntado desde «Nuevo gasto»', () => {
   const d = splitGiftIdeas(data({ expenses: [
     expense({ id: 'idea', recipient: 'Mamá', status: 'planned', planned: 50 }),
     expense({ id: 'decidido', recipient: 'Papá', status: 'planned', planned: 30, decided: true }),
+    expense({ id: 'de-gasto', recipient: 'Lua', status: 'planned', planned: 15, decided: true, in_month: true }),
     expense({ id: 'comprado', recipient: 'Lua', status: 'real', amount: 20 }),
     expense({ id: 'normal', status: 'planned', planned: 10 }),
   ] }));
-  expect(d.giftIdeas.map((e) => e.id)).toEqual(['idea']);
-  expect(d.expenses.map((e) => e.id).sort()).toEqual(['comprado', 'decidido', 'normal']);
-  expect(monthSpending(d, '2026-11')).toMatchObject({ paid: 20, pending: 40 });
+  expect(d.giftIdeas.map((e) => e.id)).toEqual(['idea', 'decidido']);
+  expect(d.expenses.map((e) => e.id)).toEqual(['de-gasto', 'comprado', 'normal']);
+  expect(monthSpending(d, '2026-11')).toMatchObject({ paid: 20, pending: 25 });
   // Volver a separar no cambia nada (los datos llegan ya separados al recargar).
   expect(splitGiftIdeas(d)).toEqual(d);
 });

@@ -131,10 +131,9 @@ function AmountInput({ value, onChange }: { value: string; onChange: (v: string)
 }
 
 function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> }) {
-  const { data, me, today, ym, actions, closeSheet } = useApp();
+  const { data, me, actions, closeSheet } = useApp();
   const ed = sheet.mode === 'edit' ? sheet.expense : null;
   const defaults = sheet.mode === 'new' ? sheet.defaults ?? {} : {};
-  const defaultDate = ym === today.slice(0, 7) ? today : `${ym}-01`;
   const lastPayer = readLastPayer();
 
   const [kind, setKind] = useState<Kind>(ed?.kind ?? defaults.kind ?? 'expense');
@@ -146,7 +145,8 @@ function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> })
     setKind(k);
     if (!categoriesFor(k).some((c) => c.id === cat)) setCat(k === 'income' ? 'reembolso' : 'supermercado');
   };
-  const [date, setDate] = useState(ed?.date ?? defaults.date ?? defaultDate);
+  // Al añadir, la fecha empieza vacía y es obligatoria: así nada acaba en un mes que no era.
+  const [date, setDate] = useState(ed?.date ?? defaults.date ?? '');
   const [who, setWho] = useState<string>(ed ? ed.person_id ?? '' : defaults.person_id ?? (lastPayer !== null && (lastPayer === '' || data.people.some((p) => p.id === lastPayer)) ? lastPayer : me?.id ?? ''));
   const [note, setNote] = useState(ed?.note ?? defaults.note ?? '');
   const [recipient, setRecipient] = useState(ed?.recipient ?? defaults.recipient ?? '');
@@ -174,6 +174,8 @@ function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> })
       // Un regalo apuntado desde aquí (o desde «Regalar») ya está decidido; si ya se pagó, también.
       decided: isGift ? (planned ? ed?.decided ?? defaults.decided ?? true : true) : false,
     };
+    // Un regalo apuntado o guardado desde esta hoja cuenta en el mes de su fecha, pagado o no.
+    const in_month = isGift && fields.decided;
     closeSheet();
     if (ed) {
       const month = ed.date.slice(0, 7);
@@ -191,7 +193,7 @@ function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> })
         return;
       }
       // Al editar un gasto pagado se conserva lo previsto, para seguir viendo la diferencia.
-      await actions.saveExpense({ ...ed, ...fields, planned: planned ? amount : ed.planned ?? null, amount: planned ? null : amount }, income ? 'Ingreso actualizado' : 'Gasto actualizado');
+      await actions.saveExpense({ ...ed, ...fields, in_month, planned: planned ? amount : ed.planned ?? null, amount: planned ? null : amount }, income ? 'Ingreso actualizado' : 'Gasto actualizado');
       if (template && scope === 'all') {
         // El de este mes ya está guardado: se cambian la plantilla y los demás meses.
         await actions.updateRecurring(template, patch, month, 'all', ed.id);
@@ -199,7 +201,7 @@ function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> })
       return;
     }
     const row: Expense = {
-      id: uuid(), ...fields, planned: planned ? amount : null, amount: planned ? null : amount, recurring_id: null,
+      id: uuid(), ...fields, in_month, planned: planned ? amount : null, amount: planned ? null : amount, recurring_id: null,
       priority: defaults.priority ?? 2, wish_id: isGift ? defaults.wish_id ?? null : null,
     };
     if (repeat) {
@@ -280,6 +282,7 @@ function ExpenseForm({ sheet }: { sheet: Exclude<SheetState, { mode: 'pay' }> })
           {!ed && <Toggle checked={repeat} onChange={setRepeat} icon={Repeat} label="Se repite cada mes" hint="Se apuntará solo como previsto el mismo día de cada mes." />}
         </div>
       </div>
+      {!date && <p className="px-4 pt-2 text-right text-xs text-planned">Falta elegir la fecha.</p>}
       <DrawerFooter className="flex-row items-center border-t pt-3">
         {ed && (
           <Button type="button" variant="delete-ghost" className="mr-auto" onClick={() => { closeSheet(); actions.deleteExpense(ed); }}>

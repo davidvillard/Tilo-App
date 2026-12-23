@@ -74,6 +74,8 @@ export interface Expense {
   link?: string | null;
   /** regalo: false = idea (no cuenta en el resumen), true = decidido. Comprado es status 'real'. */
   decided?: boolean;
+  /** regalo apuntado desde «Nuevo gasto»: sin pagar cuenta como previsto en el mes de su fecha */
+  in_month?: boolean;
   /** 1 alta, 2 media, 3 baja (se usa en los regalos) */
   priority?: Priority;
   /** el deseo de la lista de alguien que este regalo cumple */

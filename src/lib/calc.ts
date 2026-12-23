@@ -264,11 +264,12 @@ export function monthsWithData(data: Data, ym: string, count = 6) {
 export const monthlyApprox = (rate: unknown, hours: unknown) => (n(rate) * n(hours) * 52) / 12;
 
 /**
- * Idea de regalo: no cuenta en el resumen. Un regalo decidido y sin pagar sí cuenta, como previsto
- * en el mes de su fecha; comprado es un gasto pagado.
+ * Regalo sin comprar (idea o decidido) de Navidad: no cuenta en el resumen hasta marcarlo como
+ * comprado. El apuntado desde «Nuevo gasto» (in_month) sí cuenta, como cualquier previsto, salvo
+ * que se devuelva a ideas.
  */
-export const isGiftIdea = (e: Pick<Expense, 'recipient' | 'status' | 'decided'>) =>
-  Boolean(e.recipient) && e.status === 'planned' && !e.decided;
+export const isGiftIdea = (e: Pick<Expense, 'recipient' | 'status' | 'decided' | 'in_month'>) =>
+  Boolean(e.recipient) && e.status === 'planned' && !(e.in_month && e.decided);
 
 export const isIncome = (e: Pick<Expense, 'kind'>) => e.kind === 'income';
 
@@ -282,7 +283,7 @@ export function splitIncomes(data: Data): Data {
 export const prepareData = (data: Data) => splitGiftIdeas(splitIncomes(data));
 
 /**
- * Separa las ideas de regalo del resto de gastos. Solo se ven en Navidad; todo lo demás
+ * Separa los regalos sin comprar del resto de gastos. Solo se ven en Navidad; todo lo demás
  * (resumen, movimientos, informes) usa data.expenses y así no los cuenta.
  */
 export function splitGiftIdeas(data: Data): Data {
